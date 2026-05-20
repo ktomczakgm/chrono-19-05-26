@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f5f7fa">
+<title>SMF Chrono</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<style>
+/* ══ TOKENS ══════════════════════════════════ */
+:root{
+  --bg:#f5f7fa; --white:#fff; --border:#e4e8f0;
+  --t1:#111827; --t2:#6b7280; --t3:#9ca3af;
+  --acc:#6366f1; --acc-l:#eef2ff;
+  --green:#10b981; --orange:#f59e0b; --red:#ef4444;
+}
+
+/* ══ RESET ═══════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html{height:100%;-webkit-text-size-adjust:100%;}
+body{
+  font-family:'DM Sans',system-ui,sans-serif;
+  background:var(--bg);
+  height:100%;
+  min-height:100vh;
+  min-height:100dvh; /* dynamic viewport height - handles mobile browser bars */
+  overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit;cursor:pointer;border:none;background:none;}
+
+/* ══ VIDEO BACKGROUND ═══════════════════════ */
+.vbg{
+  position:fixed;inset:0;z-index:0;
+  pointer-events:none;
+}
+.vbg video{
+  width:100%;height:100%;object-fit:cover;
+  filter:brightness(.05) saturate(.2);opacity:.6;
+}
+.vbg::after{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(245,247,250,.97) 0%,rgba(245,247,250,.95) 100%);
+}
+
+/* ══ APP SHELL ═══════════════════════════════ */
+.app{
+  position:fixed;inset:0;
+  display:flex;flex-direction:column;
+  z-index:1;
+}
+
+/* ══ TOP BAR ═════════════════════════════════ */
+.topbar{
+  position:relative;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:env(safe-area-inset-top,16px) 20px 0;
+  padding-top:max(env(safe-area-inset-top),16px);
+  min-height:56px;
+  background:rgba(245,247,250,.92);
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--border);
+  flex-shrink:0;
+  z-index:20;
+}
+.topbar-left{display:flex;align-items:center;gap:10px;}
+.app-logo{
+  width:32px;height:32px;border-radius:10px;
+  background:var(--acc);
+  display:flex;align-items:center;justify-content:center;
+}
+.app-logo svg{width:18px;height:18px;color:#fff;}
+.app-name{font-size:15px;font-weight:700;color:var(--t1);}
+
+.gear-btn{
+  width:36px;height:36px;border-radius:50%;
+  background:var(--white);border:1.5px solid var(--border);
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 1px 3px rgba(0,0,0,.07);
+  transition:box-shadow .2s;
+}
+.gear-btn:hover,.gear-btn:active{box-shadow:0 3px 12px rgba(0,0,0,.12);}
+.gear-btn svg{width:16px;height:16px;color:var(--t2);}
+
+/* ══ STEP INDICATOR ══════════════════════════ */
+.steps-bar{
+  display:flex;gap:6px;
+  padding:12px 20px 0;
+  flex-shrink:0;
+}
+.sbar{height:3px;border-radius:3px;flex:1;background:var(--border);transition:background .4s;}
+.sbar.active{background:var(--acc);}
+.sbar.done{background:rgba(99,102,241,.35);}
+
+/* ══ SCREENS ═════════════════════════════════ */
+/* Each screen fills the space between topbar and bottom buttons */
+.screen{
+  position:absolute;
+  /* top = topbar height (56px) + steps bar (27px) */
+  top:0; left:0; right:0; bottom:0;
+  display:flex;flex-direction:column;
+  /* screens are inside .screen-area which handles the offset */
+  transition:opacity .3s,transform .3s;
+}
+.screen.hidden{opacity:0;pointer-events:none;transform:translateX(16px);}
+
+/* Container that sits below topbar */
+.screen-area{
+  flex:1;
+  position:relative;
+  overflow:hidden;
+  display:flex;flex-direction:column;
+}
+
+/* ══ CONTENT AREA (scrollable middle) ═══════ */
+.screen-inner{
+  flex:1;
+  overflow-y:auto;
+  overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+  padding:16px 20px 0;
+}
+.screen-inner::-webkit-scrollbar{display:none;}
+
+/* ══ BOTTOM BUTTON BAR ═══════════════════════ */
+.btn-bar{
+  padding:12px 20px;
+  padding-bottom:max(env(safe-area-inset-bottom),12px);
+  background:rgba(245,247,250,.95);
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px);
+  border-top:1px solid var(--border);
+  display:flex;gap:10px;
+  flex-shrink:0;
+}
+
+/* ══ HEADER ══════════════════════════════════ */
+.hd{margin-bottom:14px;}
+.hd-title{font-size:17px;font-weight:700;color:var(--t1);letter-spacing:-.2px;}
+.hd-sub{font-size:12px;color:var(--t3);margin-top:3px;}
+
+/* ══ BUTTONS ═════════════════════════════════ */
+.btn{
+  flex:1;height:52px;border-radius:100px;border:none;
+  font-size:15px;font-weight:600;font-family:inherit;
+  transition:transform .15s,box-shadow .15s,opacity .15s;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;
+}
+.btn:active{transform:scale(.97);}
+.btn-back{
+  background:var(--white);color:var(--t2);
+  border:1.5px solid var(--border);
+  box-shadow:0 1px 3px rgba(0,0,0,.06);
+}
+.btn-pri{
+  background:var(--acc);color:#fff;
+  box-shadow:0 5px 20px rgba(99,102,241,.28);
+}
+.btn-pri:active{box-shadow:0 2px 8px rgba(99,102,241,.2);}
+.btn-pri:disabled{opacity:.32;pointer-events:none;}
+
+/* ══ OUVRAGE LIST ════════════════════════════ */
+.ov-list{display:flex;flex-direction:column;gap:8px;padding-bottom:8px;}
+
+.ov-item{
+  background:var(--white);border:1.5px solid var(--border);border-radius:14px;
+  padding:13px 15px;display:flex;align-items:center;gap:12px;
+  cursor:pointer;transition:border-color .2s,background .2s;
+  -webkit-tap-highlight-color:transparent;
+}
+.ov-item:active{background:#f8f9ff;}
+.ov-item.sel{border-color:var(--acc);background:var(--acc-l);}
+.ov-dot{width:9px;height:9px;border-radius:50%;background:var(--border);flex-shrink:0;transition:background .2s;}
+.ov-item.sel .ov-dot{background:var(--acc);}
+.ov-name{font-size:14px;font-weight:500;color:var(--t1);flex:1;line-height:1.3;}
+.ov-pill{font-size:10px;font-weight:700;padding:3px 8px;border-radius:100px;flex-shrink:0;white-space:nowrap;}
+.ov-h{font-size:11px;color:var(--t3);flex-shrink:0;font-weight:500;}
+.ov-chk{
+  width:20px;height:20px;border-radius:50%;background:var(--acc);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;
+  opacity:0;transform:scale(.3);transition:opacity .2s,transform .2s;flex-shrink:0;
+}
+.ov-item.sel .ov-chk{opacity:1;transform:scale(1);}
+
+/* ══ COLLAB LIST ═════════════════════════════ */
+.co-list{display:flex;flex-direction:column;gap:8px;padding-bottom:8px;}
+
+.co-item{
+  background:var(--white);border:1.5px solid var(--border);border-radius:14px;
+  padding:12px 15px;display:flex;align-items:center;gap:13px;
+  cursor:pointer;transition:border-color .2s,background .2s;
+  -webkit-tap-highlight-color:transparent;
+}
+.co-item:active{background:#f8f9ff;}
+.co-item.sel{border-color:var(--acc);background:var(--acc-l);}
+.co-item.incompat{opacity:.35;cursor:not-allowed;}
+.co-av{
+  width:42px;height:42px;border-radius:50%;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:13px;color:#fff;
+}
+.co-info{flex:1;min-width:0;}
+.co-name{font-size:14px;font-weight:600;color:var(--t1);}
+.co-sk{font-size:11px;color:var(--t2);margin-top:2px;}
+.co-chk{
+  width:20px;height:20px;border-radius:50%;background:var(--acc);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;
+  opacity:0;transform:scale(.3);transition:opacity .2s,transform .2s;flex-shrink:0;
+}
+.co-item.sel .co-chk{opacity:1;transform:scale(1);}
+
+/* ══ SKILL WARNING ═══════════════════════════ */
+.sk-warn{
+  display:none;align-items:flex-start;gap:9px;
+  background:#fff7ed;border:1.5px solid #fed7aa;border-radius:12px;
+  padding:10px 13px;margin-top:10px;margin-bottom:4px;
+}
+.sk-warn.show{display:flex;}
+.sk-warn-ico{font-size:15px;flex-shrink:0;margin-top:1px;}
+.sk-warn-txt{font-size:12px;color:#c2410c;line-height:1.5;}
+.sk-warn-txt b{font-weight:700;}
+
+/* ══ PHASE HEADER ════════════════════════════ */
+.phase-header{
+  background:var(--white);border:1.5px solid var(--border);border-radius:16px;
+  padding:14px 15px;margin-bottom:14px;
+}
+.ph-row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;}
+.ph-ouvrage{font-size:14px;font-weight:700;color:var(--t1);line-height:1.3;}
+.ph-collab{font-size:12px;color:var(--t2);margin-top:3px;}
+.ph-phases{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;}
+.ph-pill{
+  font-size:11px;font-weight:600;padding:4px 10px;border-radius:100px;
+  border:1.5px solid transparent;transition:transform .2s;
+}
+.ph-pill.active{transform:scale(1.05);}
+.ph-pill.done-phase{opacity:.45;text-decoration:line-through;}
+
+/* ══ CHRONO RING ═════════════════════════════ */
+.c-wrap{
+  flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  gap:24px;padding:16px 0;
+}
+.ring-outer{position:relative;width:min(56vw,220px);height:min(56vw,220px);}
+.ring-glow{
+  position:absolute;inset:-14px;border-radius:50%;
+  background:conic-gradient(rgba(99,102,241,.09) 0deg,rgba(6,182,212,.07) 90deg,rgba(236,72,153,.06) 180deg,rgba(245,158,11,.06) 270deg,rgba(99,102,241,.09) 360deg);
+  filter:blur(14px);
+  animation:sg 8s linear infinite;
+}
+@keyframes sg{to{transform:rotate(360deg);}}
+.ring-svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);}
+.ring-track{fill:none;stroke:var(--border);stroke-width:5;}
+.ring-prog{fill:none;stroke-width:5;stroke:url(#rg);stroke-linecap:round;stroke-dasharray:613;stroke-dashoffset:613;transition:stroke-dashoffset .35s linear;}
+.ring-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;}
+.ring-phase-label{font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.1em;}
+.ring-time{font-size:clamp(36px,10vw,48px);font-weight:700;color:var(--t1);letter-spacing:-2px;line-height:1;font-variant-numeric:tabular-nums;}
+.ring-ms{font-size:clamp(16px,4.5vw,20px);font-weight:400;color:var(--acc);}
+.ring-budget{font-size:11px;color:var(--t3);margin-top:4px;text-align:center;padding:0 8px;}
+.ring-status{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--t3);font-weight:700;margin-top:2px;}
+
+/* ══ CHRONO CONTROLS ════════════════════════ */
+.ctrl-row{display:flex;gap:clamp(16px,6vw,28px);align-items:center;}
+.ctrl-w{display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.ctrl-c{
+  width:56px;height:56px;border-radius:50%;
+  background:var(--white);border:1.5px solid var(--border);
+  box-shadow:0 1px 4px rgba(0,0,0,.08);
+  display:flex;align-items:center;justify-content:center;
+  transition:transform .15s;color:var(--t2);
+}
+.ctrl-c:active{transform:scale(.92);}
+.ctrl-c.play{
+  width:72px;height:72px;
+  background:var(--acc);border-color:var(--acc);color:#fff;
+  box-shadow:0 6px 24px rgba(99,102,241,.32);
+}
+.ctrl-c.fin{border-color:rgba(16,185,129,.4);color:var(--green);}
+.ctrl-lbl{font-size:10px;color:var(--t3);letter-spacing:.05em;font-weight:600;text-transform:uppercase;}
+
+/* ══ ADMIN PANEL ════════════════════════════ */
+.admin{
+  position:fixed;inset:0;z-index:100;
+  display:flex;flex-direction:column;
+  background:var(--bg);
+  opacity:0;pointer-events:none;
+  transition:opacity .3s,transform .3s;
+  transform:translateY(20px);
+}
+.admin.open{opacity:1;pointer-events:all;transform:translateY(0);}
+
+.adm-top{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:max(env(safe-area-inset-top),16px) 20px 14px;
+  border-bottom:1px solid var(--border);
+  background:var(--white);
+  flex-shrink:0;
+}
+.adm-top-title{font-size:17px;font-weight:700;color:var(--t1);}
+.adm-x{
+  width:32px;height:32px;border-radius:50%;
+  background:var(--bg);border:1.5px solid var(--border);
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;font-size:14px;color:var(--t2);
+  -webkit-tap-highlight-color:transparent;
+}
+
+.adm-body{
+  flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:20px 20px 40px;
+  scrollbar-width:none;
+}
+.adm-body::-webkit-scrollbar{display:none;}
+
+/* Login */
+.login-box{margin-top:40px;display:flex;flex-direction:column;}
+.login-title{font-size:22px;font-weight:700;color:var(--t1);}
+.login-sub{font-size:13px;color:var(--t3);margin-top:5px;}
+.fg{margin-top:18px;display:flex;flex-direction:column;gap:6px;}
+.fl{font-size:11px;font-weight:700;color:var(--t2);letter-spacing:.07em;text-transform:uppercase;}
+.fi{
+  background:var(--white);border:1.5px solid var(--border);border-radius:14px;
+  padding:15px 16px;color:var(--t1);font-family:inherit;font-size:16px;
+  outline:none;transition:border-color .2s;-webkit-appearance:none;width:100%;
+}
+.fi:focus{border-color:var(--acc);}
+.fi::placeholder{color:var(--t3);}
+.login-err{font-size:12px;color:var(--red);min-height:18px;margin-top:6px;text-align:center;}
+
+/* Dashboard */
+.dash{display:none;}
+.asec{font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.1em;margin:20px 0 10px;}
+.stat-g{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.stat-c{
+  background:var(--white);border:1.5px solid var(--border);border-radius:16px;
+  padding:16px;
+}
+.stat-n{font-size:28px;font-weight:700;color:var(--t1);}
+.stat-l{font-size:11px;color:var(--t2);margin-top:3px;}
+
+.log-list{display:flex;flex-direction:column;gap:10px;}
+.log-i{
+  background:var(--white);border:1.5px solid var(--border);
+  border-radius:14px;padding:13px 14px;
+}
+.log-top{display:flex;align-items:center;gap:10px;}
+.log-right{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex-shrink:0;}
+.log-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
+.log-inf{flex:1;min-width:0;}
+.log-nm{font-size:13px;font-weight:600;color:var(--t1);}
+.log-mt{font-size:11px;color:var(--t2);margin-top:2px;}
+.lbadge{font-size:10px;font-weight:700;padding:3px 9px;border-radius:100px;letter-spacing:.03em;white-space:nowrap;}
+.lb-ok{background:rgba(16,185,129,.1);color:var(--green);}
+.lb-late{background:rgba(239,68,68,.1);color:var(--red);}
+.lb-warn{background:rgba(245,158,11,.1);color:var(--orange);}
+.log-del{
+  width:26px;height:26px;border-radius:50%;border:1.5px solid var(--border);
+  background:transparent;display:flex;align-items:center;justify-content:center;
+  color:var(--t3);cursor:pointer;padding:0;transition:all .2s;
+}
+.log-del:active{background:rgba(239,68,68,.08);border-color:var(--red);color:var(--red);}
+
+.log-phases{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);}
+.lp-item{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--t2);}
+.lp-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+.lp-val{font-weight:600;color:var(--t1);}
+.lp-bud{color:var(--t3);}
+.lp-ok{color:var(--green)!important;}
+.lp-late{color:var(--red)!important;}
+
+.adm-acts{display:flex;gap:10px;margin-top:6px;}
+.adm-btn{
+  flex:1;height:46px;border-radius:12px;border:1.5px solid var(--border);
+  background:var(--white);font-family:inherit;font-size:13px;font-weight:600;
+  color:var(--t1);cursor:pointer;transition:opacity .2s;
+  -webkit-tap-highlight-color:transparent;
+}
+.adm-btn:active{opacity:.7;}
+.adm-btn.danger{color:var(--red);border-color:rgba(239,68,68,.3);}
+
+/* ══ TOAST ═══════════════════════════════════ */
+.toast{
+  position:fixed;
+  bottom:max(env(safe-area-inset-bottom),16px);
+  bottom:calc(max(env(safe-area-inset-bottom),16px) + 70px);
+  left:20px;right:20px;
+  z-index:200;
+  background:var(--t1);color:#fff;border-radius:14px;
+  padding:14px 18px;font-size:14px;font-weight:500;
+  box-shadow:0 8px 28px rgba(0,0,0,.2);
+  opacity:0;transform:translateY(10px);
+  transition:opacity .3s,transform .3s;
+  pointer-events:none;
+}
+.toast.show{opacity:1;transform:translateY(0);}
+</style>
+</head>
+<body>
+
+<!-- Video background -->
+<div class="vbg">
+  <video autoplay muted loop playsinline><source src="assets/video/SMF_Services.mp4" type="video/mp4"></video>
+</div>
+
+<!-- App shell -->
+<div class="app">
+
+  <!-- Top bar — always visible -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="app-logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+        </svg>
+      </div>
+      <span class="app-name">SMF Chrono</span>
+    </div>
+    <button class="gear-btn" onclick="openAdmin()" aria-label="Administration">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Screen area (below topbar) -->
+  <div class="screen-area">
+
+    <!-- ══ STEP 1 — TYPE D'OUVRAGE ══ -->
+    <div class="screen" id="s1">
+      <div class="steps-bar">
+        <div class="sbar active"></div><div class="sbar"></div><div class="sbar"></div>
+      </div>
+      <div class="screen-inner">
+        <div class="hd">
+          <div class="hd-title">Type d'ouvrage</div>
+          <div class="hd-sub">Sélectionnez le type de travail</div>
+        </div>
+        <div class="ov-list" id="ovList"></div>
+      </div>
+      <div class="btn-bar">
+        <button class="btn btn-pri" id="b1" onclick="go(2)" disabled>Suivant →</button>
+      </div>
+    </div>
+
+    <!-- ══ STEP 2 — COLLABORATEUR ══ -->
+    <div class="screen hidden" id="s2">
+      <div class="steps-bar">
+        <div class="sbar done"></div><div class="sbar active"></div><div class="sbar"></div>
+      </div>
+      <div class="screen-inner">
+        <div class="hd">
+          <div class="hd-title">Collaborateur</div>
+          <div class="hd-sub">Qui réalise cet ouvrage ?</div>
+        </div>
+        <div class="co-list" id="coList"></div>
+        <div class="sk-warn" id="skWarn">
+          <div class="sk-warn-ico">⚠️</div>
+          <div class="sk-warn-txt"><b>Compétence insuffisante —</b> ce collaborateur ne couvre pas la phase principale de cet ouvrage. Vous pouvez continuer, ce sera signalé en backoffice.</div>
+        </div>
+      </div>
+      <div class="btn-bar">
+        <button class="btn btn-back" onclick="go(1)">← Retour</button>
+        <button class="btn btn-pri" id="b2" onclick="go(3)" disabled>Suivant →</button>
+      </div>
+    </div>
+
+    <!-- ══ STEP 3 — CHRONO ══ -->
+    <div class="screen hidden" id="s3">
+      <div class="steps-bar">
+        <div class="sbar done"></div><div class="sbar done"></div><div class="sbar active"></div>
+      </div>
+      <div class="screen-inner" style="display:flex;flex-direction:column;">
+        <div class="phase-header">
+          <div class="ph-row">
+            <div>
+              <div class="ph-ouvrage" id="ph-ov">—</div>
+              <div class="ph-collab" id="ph-co">—</div>
+            </div>
+            <div id="ph-overall-badge"></div>
+          </div>
+          <div class="ph-phases" id="ph-phases"></div>
+        </div>
+        <div class="c-wrap">
+          <div class="ring-outer">
+            <div class="ring-glow"></div>
+            <svg class="ring-svg" viewBox="0 0 210 210">
+              <defs>
+                <linearGradient id="rg" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#6366f1"/>
+                  <stop offset="50%" stop-color="#06b6d4"/>
+                  <stop offset="100%" stop-color="#ec4899"/>
+                </linearGradient>
+              </defs>
+              <circle class="ring-track" cx="105" cy="105" r="97"/>
+              <circle class="ring-prog" id="rp" cx="105" cy="105" r="97"/>
+            </svg>
+            <div class="ring-mid">
+              <div class="ring-phase-label" id="rPhaseLabel">—</div>
+              <div class="ring-time"><span id="ct">00:00</span><span class="ring-ms" id="cm">.00</span></div>
+              <div class="ring-budget" id="rBudget"></div>
+              <div class="ring-status" id="cs">EN ATTENTE</div>
+            </div>
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-w" onclick="resetPhase()">
+              <div class="ctrl-c">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              </div>
+              <div class="ctrl-lbl">Reset</div>
+            </div>
+            <div class="ctrl-w" onclick="togglePhase()">
+              <div class="ctrl-c play" id="pb">
+                <svg id="pi" width="22" height="22" viewBox="0 0 24 24" fill="white"><polygon points="5,3 19,12 5,21"/></svg>
+              </div>
+              <div class="ctrl-lbl" id="pl">Démarrer</div>
+            </div>
+            <div class="ctrl-w" onclick="finishPhase()">
+              <div class="ctrl-c fin">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+              </div>
+              <div class="ctrl-lbl" id="finLbl">Phase ✓</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="btn-bar">
+        <button class="btn btn-back" onclick="go(2)">← Retour</button>
+      </div>
+    </div>
+
+  </div><!-- /screen-area -->
+</div><!-- /app -->
+
+<!-- ══ ADMIN PANEL ══ -->
+<div class="admin" id="adm">
+  <div class="adm-top">
+    <div class="adm-top-title">Administration</div>
+    <div class="adm-x" onclick="closeAdmin()">✕</div>
+  </div>
+  <div class="adm-body">
+
+    <div class="login-box" id="lb" style="display:none">
+      <div class="login-title">Connexion</div>
+      <div class="login-sub">Accès réservé aux administrateurs</div>
+      <div class="fg"><div class="fl">Identifiant</div><input class="fi" type="text" id="au" placeholder="admin" autocomplete="username"></div>
+      <div class="fg"><div class="fl">Mot de passe</div><input class="fi" type="password" id="ap" placeholder="••••" autocomplete="current-password"></div>
+      <div class="login-err" id="le"></div>
+      <button class="btn btn-pri" style="width:100%;margin-top:12px" onclick="doLogin()">Se connecter</button>
+    </div>
+
+    <div class="dash" id="db">
+      <div class="asec">Vue d'ensemble</div>
+      <div class="stat-g">
+        <div class="stat-c"><div class="stat-n" id="stTotal">0</div><div class="stat-l">Lancés</div></div>
+        <div class="stat-c"><div class="stat-n" id="stDone">0</div><div class="stat-l">Terminés</div></div>
+        <div class="stat-c"><div class="stat-n" id="stOk">0</div><div class="stat-l">Dans les temps ✓</div></div>
+        <div class="stat-c"><div class="stat-n" id="stLate">0</div><div class="stat-l">En retard ✗</div></div>
+      </div>
+      <div class="asec">Historique des chronos</div>
+      <div class="log-list" id="logList">
+        <div style="font-size:12px;color:var(--t3);text-align:center;padding:20px 0">Aucun chrono enregistré</div>
+      </div>
+      <div class="asec">Actions</div>
+      <div class="adm-acts">
+        <button class="adm-btn" onclick="exportCSV()">📤 Exporter CSV</button>
+        <button class="adm-btn danger" onclick="clearAll()">🗑 Tout supprimer</button>
+      </div>
+      <div class="adm-acts" style="margin-top:8px">
+        <button class="adm-btn danger" onclick="doLogout()">🔒 Déconnexion</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+/* ════ DATA ════════════════════════════════════════════════════════ */
+const SK_COL={Serrurerie:'#059669',Soudure:'#dc2626',Forster:'#d97706',Laser:'#7c3aed',Peinture:'#db2777','Tôlerie':'#0891b2'};
+
+const OUVRAGES=[
+  {name:'Portail battant ECO',      phases:[{sk:'Laser',h:1},{sk:'Tôlerie',h:3},{sk:'Serrurerie',h:19}]},
+  {name:'Portail battant QUALI',    phases:[{sk:'Laser',h:1},{sk:'Tôlerie',h:3},{sk:'Serrurerie',h:21}]},
+  {name:'Portail battant HERCULE',  phases:[{sk:'Laser',h:1},{sk:'Tôlerie',h:3},{sk:'Serrurerie',h:23}]},
+  {name:'Portillon ECO',            phases:[{sk:'Tôlerie',h:2},{sk:'Serrurerie',h:9}]},
+  {name:'Portillon QUALI',          phases:[{sk:'Tôlerie',h:2},{sk:'Serrurerie',h:11}]},
+  {name:'Portillon HERCULE',        phases:[{sk:'Tôlerie',h:2},{sk:'Serrurerie',h:13}]},
+  {name:'Portail coulissant ECO',   phases:[{sk:'Tôlerie',h:5},{sk:'Serrurerie',h:21}]},
+  {name:'Portail coulissant QUALI', phases:[{sk:'Tôlerie',h:5},{sk:'Serrurerie',h:21}]},
+  {name:'Portail coulissant HERCULE',phases:[{sk:'Tôlerie',h:5},{sk:'Serrurerie',h:25}]},
+  {name:'Portail autoporté ECO',    phases:[{sk:'Tôlerie',h:5},{sk:'Serrurerie',h:27}]},
+  {name:'Portail autoporté QUALI',  phases:[{sk:'Tôlerie',h:5},{sk:'Serrurerie',h:27}]},
+  {name:'Portail autoporté HERCULE',phases:[{sk:'Tôlerie',h:5},{sk:'Serrurerie',h:31}]},
+  {name:'Local grillagé',           phases:[{sk:'Laser',h:1},{sk:'Tôlerie',h:0.5},{sk:'Serrurerie',h:16}]},
+  {name:'Escalier',                 phases:[{sk:'Serrurerie',h:12},{sk:'Soudure',h:24}]},
+  {name:'Carport',                  phases:[{sk:'Laser',h:1},{sk:'Tôlerie',h:5},{sk:'Serrurerie',h:10}]},
+  {name:'Portique',                 phases:[{sk:'Laser',h:1},{sk:'Serrurerie',h:8}]},
+  {name:'Grille barreaudée',        phases:[{sk:'Laser',h:1},{sk:'Serrurerie',h:6}]},
+  {name:'Grille en maille',         phases:[{sk:'Laser',h:1},{sk:'Serrurerie',h:6}]},
+  {name:'Garde-corps simple tôlé',  phases:[{sk:'Laser',h:0.5},{sk:'Tôlerie',h:1},{sk:'Serrurerie',h:3.5}]},
+  {name:'Garde-corps barreaudé',    phases:[{sk:'Laser',h:0.5},{sk:'Serrurerie',h:2.5}]},
+  {name:'Trappon',                  phases:[{sk:'Laser',h:1},{sk:'Serrurerie',h:9}]},
+  {name:'Ossature',                 phases:[{sk:'Serrurerie',h:8}]},
+  {name:'Borne de protection',      phases:[{sk:'Serrurerie',h:1}]},
+  {name:'Porte coulissante (ED)',   phases:[{sk:'Laser',h:2},{sk:'Serrurerie',h:60}]},
+  {name:'Porte coulissante barreaudée (ED)',phases:[{sk:'Laser',h:1},{sk:'Serrurerie',h:16}]},
+  {name:'Porte IS 1 UP',            phases:[{sk:'Serrurerie',h:28}]},
+  {name:'Porte IS 2 UP',            phases:[{sk:'Serrurerie',h:42}]},
+  {name:'Porte Forster Simple',     phases:[{sk:'Forster',h:20}]},
+  {name:'Porte Forster Double',     phases:[{sk:'Forster',h:26}]},
+  {name:'Porte Métallique',         phases:[{sk:'Serrurerie',h:11}]},
+];
+
+const COLLABS=[
+  {nom:'Clément Claus',     c:'#4A90D9',sk:['Serrurerie']},
+  {nom:'Alexandre Alliot',  c:'#E67E22',sk:['Serrurerie']},
+  {nom:'Jonathan Robin',    c:'#2ECC71',sk:['Forster','Serrurerie']},
+  {nom:'Benoit Kujawa',     c:'#E74C3C',sk:['Forster']},
+  {nom:'Christian Deteve',  c:'#9B59B6',sk:['Serrurerie','Soudure']},
+  {nom:'Jonathan Poirrier', c:'#F39C12',sk:['Serrurerie']},
+  {nom:'Bryan Bleuzet',     c:'#1ABC9C',sk:['Serrurerie']},
+  {nom:'Noah Trioux',       c:'#3498DB',sk:['Serrurerie']},
+  {nom:'Nicolas Barbe',     c:'#E91E63',sk:['Serrurerie']},
+  {nom:'Gaetano Inturrizi', c:'#00BCD4',sk:['Serrurerie']},
+  {nom:'Lucas Bower',       c:'#8BC34A',sk:['Soudure']},
+  {nom:'Théo Thery',        c:'#FF5722',sk:['Serrurerie']},
+  {nom:'Alexis Salingue',   c:'#7c3aed',sk:['Laser']},
+  {nom:'Ludovic Dehnin',    c:'#db2777',sk:['Peinture','Tôlerie']},
+  {nom:'Christophe Legrand',c:'#9E9E9E',sk:['Peinture']},
+];
+
+/* ════ STATE ═══════════════════════════════════════════════════════ */
+const st={ouvrage:null,mainSk:null,collab:null,incompatWarn:false};
+const KEY_LOGS='smf_logs', KEY_STATS='smf_stats';
+const readLS=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d;}catch{return d;}};
+const writeLS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+let phases=[],phaseIdx=0,running=false,tsStart=0,phaseElapsed=0,ticker=null;
+const CIRC=613;
+
+/* ════ BUILD LISTS ══════════════════════════════════════════════════ */
+(function buildOvList(){
+  const c=document.getElementById('ovList');
+  OUVRAGES.forEach(o=>{
+    const mainSk=o.phases.at(-1).sk;
+    const sc=SK_COL[mainSk]||'#6366f1';
+    const totalH=o.phases.reduce((a,p)=>a+p.h,0);
+    const el=document.createElement('div');
+    el.className='ov-item';
+    el.innerHTML=`<div class="ov-dot"></div><div class="ov-name">${o.name}</div><span class="ov-pill" style="background:${sc}18;color:${sc}">${mainSk}</span><div class="ov-h">${totalH}h</div><div class="ov-chk">✓</div>`;
+    el.addEventListener('click',()=>{
+      c.querySelectorAll('.ov-item').forEach(x=>x.classList.remove('sel'));
+      el.classList.add('sel');
+      st.ouvrage=o; st.mainSk=mainSk;
+      document.getElementById('b1').disabled=false;
+    });
+    c.appendChild(el);
+  });
+})();
+
+(function buildCoList(){
+  const c=document.getElementById('coList');
+  COLLABS.forEach(col=>{
+    const ini=col.nom.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+    const el=document.createElement('div');
+    el.className='co-item';
+    el.dataset.sk=JSON.stringify(col.sk);
+    el.innerHTML=`<div class="co-av" style="background:${col.c}">${ini}</div><div class="co-info"><div class="co-name">${col.nom}</div><div class="co-sk">${col.sk.join(' · ')}</div></div><div class="co-chk">✓</div>`;
+    el.addEventListener('click',()=>{
+      if(el.classList.contains('incompat'))return;
+      c.querySelectorAll('.co-item').forEach(x=>x.classList.remove('sel'));
+      el.classList.add('sel');
+      st.collab=col;
+      document.getElementById('b2').disabled=false;
+      checkCompat();
+    });
+    c.appendChild(el);
+  });
+})();
+
+function checkCompat(){
+  if(!st.mainSk||!st.collab)return;
+  const ok=st.collab.sk.includes(st.mainSk);
+  const w=document.getElementById('skWarn');
+  if(!ok){
+    w.querySelector('.sk-warn-txt').innerHTML=`<b>Compétence insuffisante —</b> ${st.collab.nom} ne couvre pas la phase <em>${st.mainSk}</em>. Vous pouvez continuer, ce sera signalé en backoffice.`;
+    w.classList.add('show'); st.incompatWarn=true;
+  }else{w.classList.remove('show');st.incompatWarn=false;}
+}
+
+function refreshCollabs(){
+  const items=Array.from(document.getElementById('coList').querySelectorAll('.co-item'));
+  items.forEach(el=>{
+    const sk=JSON.parse(el.dataset.sk||'[]');
+    el.classList.toggle('incompat',st.mainSk?!sk.includes(st.mainSk):false);
+  });
+  items.sort((a,b)=>(a.classList.contains('incompat')?1:0)-(b.classList.contains('incompat')?1:0))
+       .forEach(el=>document.getElementById('coList').appendChild(el));
+  document.getElementById('skWarn').classList.remove('show');
+  st.collab=null; document.getElementById('b2').disabled=true;
+}
+
+/* ════ NAV ══════════════════════════════════════════════════════════ */
+function go(n){
+  [1,2,3].forEach(i=>document.getElementById('s'+i).classList.toggle('hidden',i!==n));
+  if(n===2)refreshCollabs();
+  if(n===3)initPhases();
+}
+
+/* ════ PHASES ═══════════════════════════════════════════════════════ */
+function initPhases(){
+  if(!st.ouvrage)return;
+  resetAll();
+  phases=st.ouvrage.phases.map(p=>({sk:p.sk,h:p.h,elapsed:0,done:false}));
+  phaseIdx=0;
+  document.getElementById('ph-ov').textContent=st.ouvrage.name;
+  document.getElementById('ph-co').textContent=st.collab?st.collab.nom:'—';
+  document.getElementById('ph-overall-badge').innerHTML='';
+  renderPills(); updatePhaseUI();
+}
+
+function renderPills(){
+  const c=document.getElementById('ph-phases');
+  c.innerHTML='';
+  phases.forEach((p,i)=>{
+    const col=SK_COL[p.sk]||'#6366f1';
+    const d=document.createElement('div');
+    d.className='ph-pill'+(i===phaseIdx?' active':'')+(p.done?' done-phase':'');
+    d.style.cssText=`background:${i===phaseIdx?col+'22':'transparent'};border-color:${i===phaseIdx?col:p.done?'#d1d5db':'#e4e8f0'};color:${i===phaseIdx?col:p.done?'#9ca3af':col};`;
+    d.textContent=`${p.sk} ${p.h}h`;
+    c.appendChild(d);
+  });
+}
+
+function updatePhaseUI(){
+  const p=phases[phaseIdx]; if(!p)return;
+  const col=SK_COL[p.sk]||'#6366f1';
+  const rl=document.getElementById('rPhaseLabel');
+  rl.textContent=p.sk; rl.style.color=col;
+  document.getElementById('rBudget').textContent=`Budget ${p.h}h`;
+  document.getElementById('rBudget').style.color='var(--t3)';
+  document.getElementById('finLbl').textContent=phaseIdx<phases.length-1?'Phase ✓':'Terminer';
+}
+
+function togglePhase(){
+  if(!running){
+    running=true; tsStart=Date.now()-phaseElapsed;
+    ticker=setInterval(tick,33);
+    document.getElementById('pi').innerHTML='<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>';
+    document.getElementById('pl').textContent='Pause';
+    document.getElementById('cs').textContent='EN COURS';
+  }else{
+    running=false; phaseElapsed=Date.now()-tsStart; clearInterval(ticker);
+    document.getElementById('pi').innerHTML='<polygon points="5,3 19,12 5,21"/>';
+    document.getElementById('pl').textContent='Reprendre';
+    document.getElementById('cs').textContent='EN PAUSE';
+  }
+}
+
+function tick(){
+  phaseElapsed=Date.now()-tsStart;
+  const p=phases[phaseIdx]; if(!p)return;
+  const budMs=p.h*3600000;
+  const pct=Math.min(phaseElapsed/budMs,1);
+  document.getElementById('rp').style.strokeDashoffset=CIRC-CIRC*pct;
+
+  // time display
+  const h=Math.floor(phaseElapsed/3600000),m=Math.floor((phaseElapsed%3600000)/60000),s=Math.floor((phaseElapsed%60000)/1000),ms=Math.floor((phaseElapsed%1000)/10);
+  const mm=String(m).padStart(2,'0'),ss=String(s).padStart(2,'0');
+  document.getElementById('ct').textContent=h>0?`${String(h).padStart(2,'0')}:${mm}:${ss}`:`${mm}:${ss}`;
+  document.getElementById('cm').textContent='.'+String(ms).padStart(2,'0');
+
+  // budget label
+  const rem=budMs-phaseElapsed;
+  const over=rem<0;
+  const abs=Math.abs(rem);
+  const rm=Math.floor(abs/60000),rs=Math.floor((abs%60000)/1000);
+  const rb=document.getElementById('rBudget');
+  rb.textContent=over?`+${String(rm).padStart(2,'0')}:${String(rs).padStart(2,'0')} dépassé`:`Budget ${p.h}h · reste ${String(rm).padStart(2,'0')}:${String(rs).padStart(2,'0')}`;
+  rb.style.color=over?'var(--red)':'var(--t3)';
+  const cs=document.getElementById('cs');
+  cs.textContent=over?'DÉPASSÉ':'EN COURS';
+  cs.style.color=over?'var(--red)':'';
+}
+
+function finishPhase(){
+  if(!running&&phaseElapsed===0){showToast('⏱ Démarrez le chrono d\'abord');return;}
+  clearInterval(ticker); running=false;
+  phases[phaseIdx].elapsed=phaseElapsed; phases[phaseIdx].done=true;
+  const isLast=phaseIdx===phases.length-1;
+  if(isLast){
+    saveLog();
+    const anyLate=phases.some(p=>p.elapsed>p.h*3600000);
+    document.getElementById('ph-overall-badge').innerHTML=anyLate?'<span class="lbadge lb-late">En retard ✗</span>':'<span class="lbadge lb-ok">Dans les temps ✓</span>';
+    document.getElementById('cs').textContent='TERMINÉ';
+    document.getElementById('cs').style.color='var(--green)';
+    resetChronoUI();
+    showToast(anyLate?'⚠️ Terminé avec dépassement':'✅ Terminé dans les temps !');
+  }else{
+    phaseIdx++; phaseElapsed=0;
+    showToast(`✓ Phase terminée — ${phases[phaseIdx].sk} commence`);
+    resetChronoUI(); renderPills(); updatePhaseUI();
+    document.getElementById('cs').textContent='EN ATTENTE';
+    document.getElementById('cs').style.color='';
+    document.getElementById('rp').style.strokeDashoffset=CIRC;
+  }
+}
+
+function resetPhase(){
+  clearInterval(ticker); running=false; phaseElapsed=0;
+  resetChronoUI();
+  document.getElementById('cs').textContent='EN ATTENTE';
+  document.getElementById('cs').style.color='';
+  document.getElementById('rp').style.strokeDashoffset=CIRC;
+}
+
+function resetChronoUI(){
+  document.getElementById('ct').textContent='00:00';
+  document.getElementById('cm').textContent='.00';
+  document.getElementById('pi').innerHTML='<polygon points="5,3 19,12 5,21"/>';
+  document.getElementById('pl').textContent='Démarrer';
+}
+
+function resetAll(){
+  clearInterval(ticker); running=false; phaseElapsed=0; tsStart=0; phaseIdx=0; phases=[];
+  resetChronoUI();
+  document.getElementById('rp').style.strokeDashoffset=CIRC;
+  document.getElementById('cs').textContent='EN ATTENTE';
+  document.getElementById('cs').style.color='';
+}
+
+/* ════ STORAGE (localStorage) ══════════════════════════════════════ */
+function saveLog(){
+  const now=new Date();
+  const hh=String(now.getHours()).padStart(2,'0'),mm2=String(now.getMinutes()).padStart(2,'0');
+  const anyLate=phases.some(p=>p.elapsed>p.h*3600000);
+  const entry={
+    id:uid(),
+    ouvrage:st.ouvrage.name,
+    collab:st.collab?st.collab.nom:'—',
+    collabColor:st.collab?st.collab.c:'#6366f1',
+    date:now.toLocaleDateString('fr-FR'),
+    time:hh+':'+mm2,
+    phases:phases.map(p=>({sk:p.sk,h:p.h,elapsed:p.elapsed,late:p.elapsed>p.h*3600000})),
+    late:anyLate,
+    incompatWarn:st.incompatWarn
+  };
+  const logs=readLS(KEY_LOGS,[]);
+  logs.unshift(entry);
+  writeLS(KEY_LOGS,logs);
+  // stats
+  const s=readLS(KEY_STATS,{total:0,done:0,ok:0,late:0});
+  s.total++; s.done++; if(anyLate)s.late++;else s.ok++;
+  writeLS(KEY_STATS,s);
+}
+
+/* ════ ADMIN ════════════════════════════════════════════════════════ */
+let ain=false;
+
+function openAdmin(){
+  document.getElementById('adm').classList.add('open');
+  ain?showDash():showLogin();
+}
+function closeAdmin(){document.getElementById('adm').classList.remove('open');}
+function showLogin(){document.getElementById('lb').style.display='flex';document.getElementById('db').style.display='none';}
+function showDash(){document.getElementById('lb').style.display='none';document.getElementById('db').style.display='block';refreshDash();}
+
+function refreshDash(){
+  const s=readLS(KEY_STATS,{total:0,done:0,ok:0,late:0});
+  document.getElementById('stTotal').textContent=s.total;
+  document.getElementById('stDone').textContent=s.done;
+  document.getElementById('stOk').textContent=s.ok;
+  document.getElementById('stLate').textContent=s.late;
+  renderLogs();
+}
+
+function doLogin(){
+  const u=document.getElementById('au').value.trim(),p=document.getElementById('ap').value;
+  if(u==='admin'&&p==='1234'){ain=true;document.getElementById('le').textContent='';showDash();}
+  else{document.getElementById('le').textContent='Identifiants incorrects';document.getElementById('ap').value='';}
+}
+function doLogout(){ain=false;document.getElementById('au').value='';document.getElementById('ap').value='';showLogin();}
+document.getElementById('ap').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin();});
+
+function msToHM(ms){
+  const h=Math.floor(ms/3600000),m=Math.floor((ms%3600000)/60000),s=Math.floor((ms%60000)/1000);
+  return h>0?`${h}h${String(m).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function renderLogs(){
+  const logs=readLS(KEY_LOGS,[]);
+  const list=document.getElementById('logList');
+  if(!logs.length){list.innerHTML='<div style="font-size:12px;color:var(--t3);text-align:center;padding:20px 0">Aucun chrono enregistré</div>';return;}
+  list.innerHTML=logs.map(e=>{
+    const badge=e.late?'<span class="lbadge lb-late">Retard</span>':'<span class="lbadge lb-ok">Dans temps</span>';
+    const warn=e.incompatWarn?' <span class="lbadge lb-warn">⚠ compétence</span>':'';
+    const phases=e.phases.map(p=>{
+      const col=SK_COL[p.sk]||'#6366f1';
+      return `<div class="lp-item"><div class="lp-dot" style="background:${col}"></div>${p.sk}&nbsp;<span class="lp-val ${p.late?'lp-late':'lp-ok'}">${msToHM(p.elapsed)}</span><span class="lp-bud"> / ${p.h}h</span></div>`;
+    }).join('');
+    return `<div class="log-i">
+      <div class="log-top">
+        <div class="log-dot" style="background:${e.collabColor}"></div>
+        <div class="log-inf">
+          <div class="log-nm">${e.collab}${warn}</div>
+          <div class="log-mt">${e.ouvrage} · ${e.date} ${e.time}</div>
+        </div>
+        <div class="log-right">
+          ${badge}
+          <button class="log-del" onclick="deleteLog('${e.id}')" title="Supprimer">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="log-phases">${phases}</div>
+    </div>`;
+  }).join('');
+}
+
+function deleteLog(id){
+  if(!confirm('Supprimer ce chrono ?'))return;
+  const logs=readLS(KEY_LOGS,[]).filter(l=>l.id!==id);
+  writeLS(KEY_LOGS,logs);
+  // rebuild stats
+  const s={total:logs.length,done:logs.length,ok:0,late:0};
+  logs.forEach(l=>{if(l.late)s.late++;else s.ok++;});
+  writeLS(KEY_STATS,s);
+  showToast('🗑 Chrono supprimé');
+  refreshDash();
+}
+
+function clearAll(){
+  if(!confirm('Supprimer TOUS les chronos ? Cette action est irréversible.'))return;
+  writeLS(KEY_LOGS,[]); writeLS(KEY_STATS,{total:0,done:0,ok:0,late:0});
+  showToast('🗑 Historique effacé');
+  refreshDash();
+}
+
+function exportCSV(){
+  const logs=readLS(KEY_LOGS,[]);
+  if(!logs.length){showToast('Aucune donnée à exporter');return;}
+  let csv='Date,Heure,Collaborateur,Ouvrage,Phase,Budget(h),Réel,Statut\n';
+  logs.forEach(e=>e.phases.forEach(p=>{
+    csv+=`"${e.date}","${e.time}","${e.collab}","${e.ouvrage}","${p.sk}","${p.h}","${msToHM(p.elapsed)}","${p.late?'Retard':'OK'}"\n`;
+  }));
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+  a.download='smf-chronos.csv'; a.click();
+  showToast('📤 Export CSV téléchargé');
+}
+
+/* ════ TOAST ════════════════════════════════════════════════════════ */
+function showToast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3000);}
+</script>
+</body>
+</html>
